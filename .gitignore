@@ -1,0 +1,9 @@
+config.php
+data/*
+!data/.gitkeep
+
+# Echte nginx-Konfiguration mit eigenen Adressen
+nginx/*.conf
+
+# macOS
+.DS_Store

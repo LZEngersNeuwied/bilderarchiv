@@ -1,0 +1,50 @@
+# nginx-Konfiguration für das Bilderarchiv
+# Für einen Webserver HINTER einem Reverse-Proxy (z. B. Synology, Traefik,
+# nginx), der HTTPS übernimmt und die Anfragen per HTTP hierher weiterreicht.
+# Ohne Reverse-Proxy: die beiden real_ip-Zeilen entfernen und HTTPS hier einrichten.
+#
+# Ablage (Debian): /etc/nginx/sites-available/bilderarchiv.conf
+# Anzupassen sind die vier mit "ANPASSEN" markierten Zeilen.
+
+server {
+    listen 80;                                  # ANPASSEN, falls der Proxy einen anderen Port anspricht
+    server_name bilder.example.org;     # ANPASSEN: wie 'url' in config.php, ohne https://
+
+    # Nur public/ ist erreichbar, config.php, data/ und src/ liegen außerhalb
+    root /var/www/bilderarchiv/public;          # ANPASSEN, falls woanders installiert
+    index index.php;
+
+    # Echte Adresse des Handys übernehmen, sonst gilt die PIN-Sperre für alle.
+    # Dem Header wird nur vertraut, wenn die Anfrage vom Proxy kommt.
+    set_real_ip_from PROXY_IP;                  # ANPASSEN: interne IP des Proxys, z. B. 192.168.1.10
+    real_ip_header X-Forwarded-For;
+
+    access_log /var/log/nginx/bilderarchiv.access.log;
+    error_log  /var/log/nginx/bilderarchiv.error.log;
+
+    # Etwas mehr als max_mb (50) in config.php, passend zu public/.user.ini
+    client_max_body_size 55m;
+    client_body_timeout 300s;
+
+    server_tokens off;
+
+    location = / {
+        rewrite ^ /index.php last;
+    }
+
+    # Nur diese vier Skripte werden ausgeführt
+    location ~ ^/(index|upload|video|alarm)\.php$ {
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+        fastcgi_pass unix:/run/php/php-fpm.sock;
+        fastcgi_read_timeout 300s;              # große Bilder auf dem Weg zu M365
+    }
+
+    location = /app.css { add_header X-Content-Type-Options nosniff; }
+    location = /app.js  { add_header X-Content-Type-Options nosniff; }
+
+    # Alles andere gibt es nicht, auch .user.ini nicht
+    location / {
+        return 404;
+    }
+}

@@ -1,0 +1,28 @@
+:root{--grund:#f3f4f2;--flaeche:#fff;--text:#1b1f22;--leise:#596168;--linie:#c9cecb;--rot:#b3201b;--rot-hell:#fbeceb;--auf-rot:#fff}
+@media (prefers-color-scheme:dark){:root{--grund:#14171a;--flaeche:#1f2428;--text:#eef0ef;--leise:#a3acb2;--linie:#3b4349;--rot:#e5564f;--rot-hell:#3a2020;--auf-rot:#170504}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--grund);color:var(--text);font:1.0625rem/1.45 system-ui,sans-serif}
+main{max-width:30rem;margin:0 auto;padding:1.25rem 1rem 3rem}
+h1{font-size:1.25rem;line-height:1.25;margin:0 0 1.5rem;text-wrap:balance}
+form,#stand{display:grid;gap:.5rem}
+fieldset{border:0;margin:0 0 1rem;padding:0;display:grid;gap:.5rem}
+legend,form>label{font-weight:600;padding:0;margin-bottom:.25rem}
+.einsatz{display:flex;align-items:center;gap:1rem;padding:.875rem 1rem;background:var(--flaeche);border:2px solid var(--linie);border-radius:10px;cursor:pointer}
+.einsatz input{position:absolute;opacity:0}
+.einsatz:has(:checked){border-color:var(--rot);background:var(--rot-hell)}
+.einsatz:has(:focus-visible),.waehlen:has(+:focus-visible){outline:3px solid var(--text);outline-offset:2px}
+.nr{font-size:1.75rem;font-weight:700;font-variant-numeric:tabular-nums;color:var(--rot)}
+.wann{display:grid;min-width:0;overflow-wrap:anywhere}
+.wann span{color:var(--leise)}
+input:not([type=radio],[type=file]){width:100%;font:inherit;color:inherit;background:var(--flaeche);border:2px solid var(--linie);border-radius:10px;padding:.75rem 1rem;margin-bottom:1rem}
+#bilder{position:absolute;width:1px;height:1px;opacity:0}
+button,form>.waehlen{font:inherit;font-weight:600;text-align:center;min-height:3.25rem;padding:.8rem 1rem;border-radius:10px;cursor:pointer;margin:0 0 .5rem}
+.haupt{border:0;background:var(--rot);color:var(--auf-rot)}
+.neben,form>.waehlen{border:2px solid var(--text);background:none;color:inherit}
+.meldung{padding:.875rem 1rem;border-radius:10px;background:var(--flaeche);margin:0 0 1rem}
+.fehler{background:var(--rot-hell)}
+#text{font-size:1.25rem;font-weight:600;margin:0}
+progress{width:100%;height:.75rem;accent-color:var(--rot)}
+#probleme{margin:.5rem 0;padding:0;list-style:none;display:grid;gap:.5rem}
+#probleme li{background:var(--rot-hell);border-radius:10px;padding:.6rem 1rem;overflow-wrap:anywhere}
