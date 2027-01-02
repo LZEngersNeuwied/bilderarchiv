@@ -28,7 +28,7 @@ try {
     }
     $drin = $zugang->angemeldet();
     if ($drin) {
-        $einsaetze = $archiv->letzte($archiv->cfg['auswahl']);
+        $einsaetze = $archiv->auswahl();
     }
 } catch (Throwable $e) {
     error_log('bilderarchiv: ' . $e->getMessage());
@@ -72,7 +72,7 @@ if (!in_array($wunsch, array_column($einsaetze, 'id'), true)) {
       <span class="nr"><?= $h($e['nummer']) ?></span>
       <span class="wann">
         <strong><?= $tage[(int) $archiv->datum($e['zeit'], 'w')] . ', ' . $archiv->datum($e['zeit'], 'd.m.Y') ?></strong>
-        <span><?= $archiv->datum($e['zeit'], 'H:i') ?> Uhr<?= $e['stichwort'] ? ' · ' . $h($e['stichwort']) : '' ?></span>
+        <span><?= $h(implode(' · ', array_filter([$e['mitUhrzeit'] ? $archiv->datum($e['zeit'], 'H:i') . ' Uhr' : null, $e['stichwort']]))) ?></span>
       </span>
     </label>
     <?php endforeach ?>

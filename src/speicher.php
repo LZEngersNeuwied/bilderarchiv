@@ -14,6 +14,9 @@ interface Speicher
     /** @return bool false, wenn es die Datei dort schon gibt */
     public function ablegen(string $jahr, string $ordnerId, string $datei, string $quelle, string $mime): bool;
 
+    /** @return string|null Inhalt einer kleinen Textdatei im Einsatzordner, null wenn es sie nicht gibt */
+    public function lesen(string $jahr, string $ordnerId, string $datei): ?string;
+
     // Große Dateien in Teilen. Der Zustand ist ein Array, das sich als JSON ablegen lässt.
     /** @return array|null null, wenn es die Datei dort schon gibt */
     public function teileBeginnen(string $jahr, string $ordnerId, string $datei, int $groesse, string $mime): ?array;
@@ -114,6 +117,17 @@ final class LokalerSpeicher implements Speicher
         return is_file($z['teil']) ? filesize($z['teil']) : ($this->fertig($z) ? $z['groesse'] : null);
     }
 
+    public function lesen(string $jahr, string $ordnerId, string $datei): ?string
+    {
+        foreach ($this->ordner($jahr) as $o) {
+            if ($o['id'] === $ordnerId) {
+                $f = "$this->pfad/$jahr/{$o['name']}/$datei";
+                return is_file($f) ? (string) file_get_contents($f, false, null, 0, 65536) : null;
+            }
+        }
+        return null;
+    }
+
     private function fertig(array $z): bool
     {
         foreach ($this->ordner($z['jahr']) as $o) {
@@ -129,6 +143,7 @@ final class GraphFehler extends RuntimeException {}
 
 final class GraphSpeicher implements Speicher
 {
+    private ?CurlHandle $curl = null;
     private string $graph;
     private string $login;
 
@@ -245,6 +260,17 @@ final class GraphSpeicher implements Speicher
         return $this->vorhanden($z['item']) ? $z['groesse'] : null;
     }
 
+    public function lesen(string $jahr, string $ordnerId, string $datei): ?string
+    {
+        // Graph leitet auf eine Downloadadresse um; curl gibt das Token dabei nicht an den fremden Server weiter
+        [$code, $r, $text] = $this->ruf('GET', $this->drive() . '/items/' . rawurlencode($ordnerId) . ':/' . rawurlencode($datei) . ':/content');
+        if ($code === 404) {
+            return null;
+        }
+        $this->pruefe($code, $r, "$datei lesen");
+        return substr($text, 0, 65536);
+    }
+
     private function naechste(array $r, int $sonst): int
     {
         return isset($r['nextExpectedRanges'][0]) ? (int) explode('-', $r['nextExpectedRanges'][0])[0] : $sonst;
@@ -291,12 +317,12 @@ final class GraphSpeicher implements Speicher
         }
     }
 
-    /** @return array{0:int,1:array} */
+    /** @return array{0:int,1:array,2:string} */
     private function ruf(string $methode, string $url, ?array $json = null, ?string $datei = null, string $mime = ''): array
     {
         for ($versuch = 1; ; $versuch++) {
             $kopf = ['Authorization: Bearer ' . $this->token($versuch > 1)];
-            $opt = [CURLOPT_CUSTOMREQUEST => $methode, CURLOPT_TIMEOUT => 20];
+            $opt = [CURLOPT_CUSTOMREQUEST => $methode, CURLOPT_TIMEOUT => 20, CURLOPT_FOLLOWLOCATION => $methode === 'GET', CURLOPT_MAXREDIRS => 3];
             $fh = null;
             if ($json !== null) {
                 $kopf[] = 'Content-Type: application/json';
@@ -307,7 +333,7 @@ final class GraphSpeicher implements Speicher
                 $kopf[] = "Content-Type: $mime";
                 $opt = [CURLOPT_UPLOAD => true, CURLOPT_INFILE => $fh, CURLOPT_INFILESIZE => filesize($datei), CURLOPT_TIMEOUT => 180];
             }
-            [$code, $r, $warten] = $this->http($url, $opt + [CURLOPT_HTTPHEADER => $kopf]);
+            [$code, $r, $warten, $text] = $this->http($url, $opt + [CURLOPT_HTTPHEADER => $kopf]);
             if ($fh) {
                 fclose($fh);
             }
@@ -318,15 +344,17 @@ final class GraphSpeicher implements Speicher
                 }
                 continue;
             }
-            return [$code, $r];
+            return [$code, $r, $text];
         }
     }
 
     private function http(string $url, array $opt): array
     {
         $warten = 0;
-        $ch = curl_init($url);
+        $ch = $this->curl ??= curl_init();   // eine Verbindung für mehrere Anfragen
+        curl_reset($ch);
         curl_setopt_array($ch, $opt + [
+            CURLOPT_URL => $url,
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_CONNECTTIMEOUT => 5,
             CURLOPT_HEADERFUNCTION => function ($ch, $z) use (&$warten) {
@@ -340,7 +368,7 @@ final class GraphSpeicher implements Speicher
         if ($text === false) {
             throw new GraphFehler('Microsoft 365 nicht erreichbar: ' . curl_error($ch));
         }
-        return [(int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE), json_decode($text, true) ?: [], $warten];
+        return [(int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE), (array) json_decode($text, true), $warten, $text];
     }
 
     private function token(bool $neu): string

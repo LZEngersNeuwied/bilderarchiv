@@ -4,6 +4,9 @@ require_once __DIR__ . '/speicher.php';
 
 final class Archiv
 {
+    /** Liegt in jedem Einsatzordner und darf von Hand bearbeitet werden. */
+    private const INFO = 'einsatz.txt';
+
     private Speicher $speicher;
     private DateTimeZone $zone;
 
@@ -57,6 +60,7 @@ final class Archiv
                 }
                 $index[$ordner['id']] = ['zeit' => $ts, 'alarm' => $alarmId, 'stichwort' => $stichwort];
                 $this->indexSpeichern($index);
+                $this->mitInfo(['id' => $ordner['id'], 'jahr' => $jahr, 'zeit' => $ts, 'stichwort' => $stichwort]);
                 return ['id' => $ordner['id'], 'jahr' => $jahr, 'nummer' => $ordner['name'], 'zeit' => $ts,
                         'stichwort' => $stichwort, 'link' => $this->link($ordner['id']), 'neu' => true];
             }
@@ -65,6 +69,15 @@ final class Archiv
             flock($sperre, LOCK_UN);
             fclose($sperre);
         }
+    }
+
+    /**
+     * Wie letzte(), ergänzt um die Angaben aus der einsatz.txt jedes Ordners.
+     * Fehlt die Datei, wird sie als Vorlage angelegt.
+     */
+    public function auswahl(): array
+    {
+        return array_map($this->mitInfo(...), $this->letzte($this->cfg['auswahl']));
     }
 
     /** Die letzten Einsätze, neueste zuerst; im Januar auch aus dem Vorjahr. */
@@ -171,16 +184,81 @@ final class Archiv
         return (new DateTimeImmutable("@$ts"))->setTimezone($this->zone)->format($format);
     }
 
+    /** Ein Problem mit der einsatz.txt darf weder Alarm noch Upload verhindern. */
+    private function mitInfo(array $e): array
+    {
+        $e += ['mitUhrzeit' => true];
+        try {
+            $text = $this->speicher->lesen($e['jahr'], $e['id'], self::INFO);
+            if ($text !== null) {
+                // Kein Stichwort in der Datei: Text hinter der Nummer im Ordnernamen
+                return array_merge($e, ['stichwort' => $e['ausName'] ?? null], $this->infoLesen($text));
+            }
+            $tmp = tempnam($this->cfg['daten'], 'txt');
+            try {
+                file_put_contents($tmp, implode("\r\n", [
+                    'Datum: ' . $this->datum($e['zeit'], 'd.m.Y H:i'),
+                    'Stichwort: ' . self::einzeilig((string) $e['stichwort']),
+                    '',
+                    '# Diese Angaben zeigt die Upload-Seite an. Die Uhrzeit darf fehlen.',
+                    '# Bitte keine Namen oder Adressen eintragen.',
+                    '',
+                ]));
+                $this->speicher->ablegen($e['jahr'], $e['id'], self::INFO, $tmp, 'text/plain');
+            } finally {
+                @unlink($tmp);
+            }
+        } catch (Throwable $t) {
+            error_log("bilderarchiv {$e['jahr']}, " . self::INFO . ': ' . $t->getMessage());
+        }
+        return $e;
+    }
+
+    /** @return array nur die Angaben, die sich lesen ließen */
+    private function infoLesen(string $text): array
+    {
+        if (str_starts_with($text, "\xFF\xFE")) {
+            $text = mb_convert_encoding(substr($text, 2), 'UTF-8', 'UTF-16LE');   // alter Windows-Editor
+        } elseif (!mb_check_encoding($text, 'UTF-8')) {
+            $text = mb_convert_encoding($text, 'UTF-8', 'Windows-1252');
+        }
+        $info = [];
+        foreach (preg_split('/\R/', $text) as $zeile) {
+            if (!preg_match('/^[\s\x{FEFF}]*(Datum|Stichwort)\s*:(.*)$/iu', $zeile, $m)) {
+                continue;
+            }
+            if (strtolower($m[1]) === 'stichwort') {
+                $wort = self::einzeilig($m[2]);
+                if ($wort !== '') {
+                    $info['stichwort'] = $wort;
+                }
+            } elseif (preg_match('/(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})(?!\d)(?:\D+(\d{1,2})[:.](\d{2}))?/', $m[2], $d)
+                && checkdate((int) $d[2], (int) $d[1], $jahr = (int) $d[3] + (strlen($d[3]) === 2 ? 2000 : 0))) {
+                $uhr = isset($d[4]) && $d[4] < 24 && $d[5] < 60;
+                $info['mitUhrzeit'] = $uhr;
+                $info['zeit'] = (new DateTimeImmutable('now', $this->zone))->setDate($jahr, (int) $d[2], (int) $d[1])
+                    ->setTime($uhr ? (int) $d[4] : 12, $uhr ? (int) $d[5] : 0)->getTimestamp();
+            }
+        }
+        return $info;
+    }
+
+    private static function einzeilig(string $s): string
+    {
+        return mb_substr(trim((string) preg_replace('/\s+/u', ' ', $s)), 0, 80);
+    }
+
     private function einsaetze(string $jahr): array
     {
         $index = $this->index();
         $liste = [];
         foreach ($this->speicher->ordner($jahr) as $o) {
             // „007“ und auch „007 Brand Lagerhalle“
-            if (preg_match('/^(\d{3})(?!\d)/', $o['name'], $m)) {
+            if (preg_match('/^(\d{3})(?!\d)[\s_–-]*(.*)$/us', $o['name'], $m)) {
                 $liste[] = ['id' => $o['id'], 'jahr' => $jahr, 'nummer' => $m[1],
                             'zeit' => $index[$o['id']]['zeit'] ?? $o['zeit'],
-                            'stichwort' => $index[$o['id']]['stichwort'] ?? null];
+                            'stichwort' => $index[$o['id']]['stichwort'] ?? ($m[2] !== '' ? $m[2] : null),
+                            'ausName' => $m[2] !== '' ? $m[2] : null];
             }
         }
         usort($liste, fn($a, $b) => strcmp($b['nummer'], $a['nummer']));

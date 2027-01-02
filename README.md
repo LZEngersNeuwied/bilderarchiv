@@ -202,7 +202,15 @@ Bei uns sendet [elaserver](https://github.com/LZEngersNeuwied/elaserver) (ab Ver
 
 - **Nummern:** Die nächste Nummer ist immer die höchste vorhandene des Jahres plus eins, Lücken werden nicht gefüllt. Gezählt werden Ordner, die mit genau drei Ziffern beginnen, auch `007 Brand Lagerhalle`.
 - **Umnummerieren:** den Ordner einfach umbenennen. Datum und Link bleiben erhalten.
-- **Von Hand angelegte Ordner** erscheinen mit ihrem Anlagedatum in der Auswahl.
+- **Datum und Stichwort** stehen in der Datei `einsatz.txt` im jeweiligen Einsatzordner und lassen sich dort von Hand ändern, zum Beispiel direkt in SharePoint:
+
+  ```
+  Datum: 01.01.2027 03:15
+  Stichwort: Brand 2
+  ```
+
+  Die Uhrzeit darf fehlen. Ohne Stichwort nimmt die App den Text hinter der Nummer im Ordnernamen. Tragt keine Namen oder Adressen ein, die Angaben sieht jeder mit der PIN. Die Reihenfolge in der Auswahl richtet sich immer nach der Nummer, nicht nach dem Datum.
+- **Von Hand angelegte Ordner** erscheinen zuerst mit ihrem Anlagedatum. Sobald sie in der Auswahl stehen, legt die App die `einsatz.txt` als Vorlage hinein.
 - **Dateinamen:** `Aufnahmezeit_Name_Prüfsumme.jpg`. Dieselbe Datei derselben Person wird nicht doppelt gespeichert.
 - **Videos:** MP4 und MOV bis `max_video_mb` (Standard 2000, `0` schaltet Videos ab). Sie werden in Teilen von 5 MB übertragen und nach einem Funkloch fortgesetzt, solange die Seite offen bleibt. Zwischenstände liegen in `data/videos/` und werden nach drei Tagen beim nächsten Videoupload entfernt.
 - **Neue PIN:** `pin_hash` ändern. Alle Handys müssen sich dann neu anmelden.
